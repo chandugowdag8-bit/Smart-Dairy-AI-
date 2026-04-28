@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMART DAIRY AI | v18.0 BRANDED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+    
+    <style>
+        body { background: #020617; color: white; font-family: sans-serif; }
+        .glass { background: rgba(30, 41, 59, 0.6); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        .input-field { background: #0f172a; border: 1px solid #475569; padding: 12px; border-radius: 12px; width: 100%; color: white; outline: none; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .sidebar-btn { width: 100%; text-align: left; padding: 12px; border-radius: 10px; transition: 0.3s; color: #94a3b8; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+        .sidebar-btn.active { background: #2563eb; color: white; }
+        .logo-circle { width: 70px; height: 70px; background: linear-gradient(135deg, #3b82f6, #1e3a8a); border-radius: 20px; display: flex; items-center; justify-center; font-size: 30px; box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.5); }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <div id="loginOverlay" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4">
+        <div class="max-w-md w-full glass p-10 rounded-3xl text-center border-t-4 border-blue-600">
+            <div class="flex justify-center mb-4">
+                <div class="logo-circle"><i class="fas fa-cow text-white"></i></div>
+            </div>
+            <h1 id="loginVillage" class="text-blue-400 font-bold mb-6 tracking-wide uppercase text-sm">LOADING...</h1>
+            <input id="uID" type="text" placeholder="Farmer ID" class="input-field mb-4">
+            <input id="uPass" type="password" placeholder="Password" class="input-field mb-6">
+            <button onclick="doLogin()" class="w-full bg-blue-600 p-4 rounded-xl font-bold hover:bg-blue-500">SIGN IN</button>
+        </div>
+    </div>
+
+    <div class="flex h-full w-full">
+        <aside class="w-72 bg-slate-900 border-r border-slate-800 p-6 flex flex-col items-center gap-2">
+            <div class="flex flex-col items-center mb-8 w-full">
+                <div class="logo-circle mb-3">
+                    <i class="fas fa-cow text-white"></i> 
+                    </div>
+                <div id="sideVillage" class="text-center font-bold text-blue-500 text-sm uppercase tracking-tighter leading-tight px-2">
+                    VILLAGE NAME
+                </div>
+                <div class="h-[1px] w-full bg-slate-800 mt-4"></div>
+            </div>
+
+            <nav id="navMenu" class="space-y-2 w-full"></nav>
+            
+            <button onclick="doLogout()" class="mt-auto w-full text-red-500 text-xs font-bold border border-red-900/20 p-3 rounded-xl hover:bg-red-500/10">
+                <i class="fas fa-power-off mr-2"></i> LOGOUT
+            </button>
+        </aside>
+
+        <main class="flex-1 p-8 overflow-y-auto bg-slate-950">
+            <section id="milk-entry" class="tab-content space-y-6">
+                <h2 class="text-2xl font-bold">Milk Entry</h2>
+                <div class="glass p-8 rounded-3xl max-w-2xl space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <input id="mCode" placeholder="Farmer ID" class="input-field" oninput="findFarmer()" onkeydown="if(event.key==='Enter') document.getElementById('mLtrs').focus()">
+                        <input id="mName" placeholder="Farmer Name" class="input-field bg-slate-800" readonly>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <input id="mLtrs" type="number" step="0.1" placeholder="Liters" class="input-field" onkeydown="if(event.key==='Enter') document.getElementById('mFat').focus()">
+                        <input id="mFat" type="number" step="0.1" placeholder="Fat %" class="input-field" onkeydown="if(event.key==='Enter') saveMilk()">
+                    </div>
+                    <div id="totalPrice" class="text-4xl font-bold text-green-400 p-4 bg-slate-900 rounded-xl border border-slate-700">₹ 0.00</div>
+                    <button id="saveMilkBtn" onclick="saveMilk()" class="w-full bg-blue-600 p-4 rounded-xl font-bold">SAVE & NEXT</button>
+                </div>
+            </section>
+
+            <section id="my-records" class="tab-content space-y-6">
+                <div class="flex justify-between items-center bg-slate-900 p-4 rounded-2xl">
+                    <h2 class="text-xl font-bold">Passbook</h2>
+                    <button onclick="predictYield()" class="bg-indigo-600 px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2"><i class="fas fa-brain"></i> ML PREDICT</button>
+                </div>
+                <div id="mlResult" class="hidden bg-indigo-900/20 p-6 rounded-2xl border border-indigo-500/50">
+                    <p id="predictionText" class="text-indigo-300 text-sm font-medium italic"></p>
+                </div>
+                <div class="glass rounded-2xl overflow-hidden">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-800 text-slate-400"><tr><th class="p-4">Date</th><th class="p-4">Liters</th><th class="p-4">Fat</th><th class="p-4">Amount</th></tr></thead>
+                        <tbody id="farmerLogBody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="farmer-mgmt" class="tab-content space-y-6"><h2 class="text-2xl font-bold">Registry</h2><div class="glass p-6 rounded-2xl flex gap-2"><input id="fCode" placeholder="ID" class="input-field"><input id="fName" placeholder="Name" class="input-field"><input id="fMob" placeholder="Mobile" class="input-field"><button onclick="registerFarmer()" class="bg-blue-600 px-6 rounded-xl font-bold">ADD</button></div><div id="farmerList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div></section>
+            <section id="dairy-ai" class="tab-content space-y-6"><h2 class="text-2xl font-bold text-pink-400 italic">Vet AI Doctor</h2><div class="glass p-6 rounded-3xl h-[400px] flex flex-col"><div id="chatBox" class="flex-1 overflow-y-auto mb-4 space-y-3 text-sm"></div><div class="flex gap-2"><input id="aiInput" placeholder="Ask AI..." class="input-field"><button onclick="runAI()" class="bg-pink-600 px-8 rounded-xl font-bold">ASK</button></div></div></section>
+            <section id="settings" class="tab-content space-y-6"><h2 class="text-2xl font-bold">Settings</h2><div class="glass p-8 rounded-3xl max-w-lg space-y-4"><input id="setVillage" class="input-field" placeholder="Village Name"><input id="setAdminUser" class="input-field" placeholder="Admin User"><input id="setAdminPass" class="input-field" placeholder="Admin Pass"><button onclick="saveSettings()" class="w-full bg-green-600 p-4 rounded-xl font-bold">UPDATE</button></div></section>
+
+        </main>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyAr63Fj3ERBNIqW_t8Incr99-5hzkna-2I", authDomain: "smart-dairy-pro.firebaseapp.com", projectId: "smart-dairy-pro", storageBucket: "smart-dairy-pro.firebasestorage.app", messagingSenderId: "47368306784", appId: "1:47368306784:web:547244a25916a9d7670305" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let app = {
+            farmers: JSON.parse(localStorage.getItem('farmers')) || [],
+            user: JSON.parse(localStorage.getItem('user')) || null,
+            config: JSON.parse(localStorage.getItem('sysSet')) || { village: "M.P.C.S SIDDANAHALLI", admin: "admin", pass: "1234" }
+        };
+
+        // --- ML LOGIC ---
+        async function predictYield() {
+            const mlDiv = document.getElementById('mlResult');
+            const mlText = document.getElementById('predictionText');
+            mlDiv.classList.remove('hidden');
+            mlText.innerText = "ML Model Training...";
+
+            const snapshot = await db.collection("milkRecords").where("code", "==", app.user.code).orderBy("ts", "asc").limit(10).get();
+            const liters = snapshot.docs.map(d => parseFloat(d.data().ltrs));
+
+            if(liters.length < 3) return mlText.innerText = "Need more data for ML prediction.";
+
+            const xs = tf.tensor1d([...Array(liters.length).keys()]);
+            const ys = tf.tensor1d(liters);
+            const model = tf.sequential();
+            model.add(tf.layers.dense({units: 1, inputShape: [1]}));
+            model.compile({loss: 'meanSquaredError', optimizer: 'sgd'});
+            await model.fit(xs, ys, {epochs: 50});
+            
+            const pred = model.predict(tf.tensor1d([liters.length]));
+            const val = (await pred.data())[0];
+            mlText.innerHTML = `AI Prediction for your next milking: <span class="text-white font-bold">${val.toFixed(2)} Liters</span>. (Trend: ${val > liters[liters.length-1] ? 'Increasing' : 'Decreasing'})`;
+        }
+
+        // --- SYSTEM SETUP ---
+        function initApp() {
+            document.getElementById('loginOverlay').style.display = 'none';
+            document.getElementById('sideVillage').innerText = app.config.village;
+            document.getElementById('setVillage').value = app.config.village;
+            document.getElementById('setAdminUser').value = app.config.admin;
+            document.getElementById('setAdminPass').value = app.config.pass;
+            
+            const nav = document.getElementById('navMenu');
+            if(app.user.role === 'admin') {
+                nav.innerHTML = `<button onclick="tab('milk-entry', this)" class="sidebar-btn active"><i class="fas fa-plus-circle"></i> Milk Entry</button>
+                                 <button onclick="tab('farmer-mgmt', this)" class="sidebar-btn"><i class="fas fa-address-book"></i> Farmer Registry</button>
+                                 <button onclick="tab('settings', this)" class="sidebar-btn"><i class="fas fa-tools"></i> Settings</button>
+                                 <button onclick="tab('dairy-ai', this)" class="sidebar-btn"><i class="fas fa-user-md"></i> Vet AI Doctor</button>`;
+                tab('milk-entry');
+            } else {
+                nav.innerHTML = `<button onclick="tab('dairy-ai', this)" class="sidebar-btn active"><i class="fas fa-user-md"></i> Vet AI Doctor</button>
+                                 <button onclick="tab('my-records', this)" class="sidebar-btn"><i class="fas fa-file-invoice"></i> My Passbook</button>`;
+                tab('dairy-ai');
+                fetchFarmerLogs();
+            }
+            renderRegistry();
+        }
+
+        function doLogin() {
+            const u = document.getElementById('uID').value.trim(), p = document.getElementById('uPass').value.trim();
+            if(u === app.config.admin && p === app.config.pass) app.user = { role: 'admin' };
+            else {
+                const f = app.farmers.find(x => x.code === u && x.mobile === p);
+                if(f) app.user = { role: 'farmer', code: f.code, name: f.name };
+                else return alert("Invalid Credentials");
+            }
+            localStorage.setItem('user', JSON.stringify(app.user));
+            location.reload();
+        }
+
+        async function saveMilk() {
+            const c=document.getElementById('mCode').value, n=document.getElementById('mName').value, l=document.getElementById('mLtrs').value, f=document.getElementById('mFat').value, t=document.getElementById('totalPrice').innerText;
+            if(!l || n === "Unknown") return alert("Error");
+            await db.collection("milkRecords").add({ code:c, name:n, ltrs:l, fat:f, amount:t, date:new Date().toLocaleDateString(), ts: firebase.firestore.FieldValue.serverTimestamp() });
+            document.getElementById('mCode').value = ""; document.getElementById('mLtrs').value = ""; document.getElementById('mFat').value = ""; document.getElementById('mCode').focus();
+            alert("Entry Saved!");
+        }
+
+        function saveSettings() {
+            app.config.village = document.getElementById('setVillage').value;
+            app.config.admin = document.getElementById('setAdminUser').value;
+            app.config.pass = document.getElementById('setAdminPass').value;
+            localStorage.setItem('sysSet', JSON.stringify(app.config));
+            location.reload();
+        }
+
+        function findFarmer() { const f = app.farmers.find(x=>x.code===document.getElementById('mCode').value); document.getElementById('mName').value = f ? f.name : "Unknown"; }
+        document.addEventListener('input', () => { const l=parseFloat(document.getElementById('mLtrs').value)||0, f=parseFloat(document.getElementById('mFat').value)||0; document.getElementById('totalPrice').innerText = "₹ "+(l*(f>=4?42:38)).toFixed(2); });
+        function tab(id, btn) { document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active')); document.getElementById(id).classList.add('active'); if(btn) { document.querySelectorAll('.sidebar-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }}
+        function renderRegistry() { document.getElementById('farmerList').innerHTML = app.farmers.map(f => `<div class="glass p-4 rounded-xl flex justify-between"><div><b>${f.name}</b><br><small>ID: ${f.code}</small></div><button onclick="delF('${f.code}')" class="text-red-500"><i class="fas fa-trash"></i></button></div>`).join(''); }
+        function registerFarmer() { const c=document.getElementById('fCode').value, n=document.getElementById('fName').value, m=document.getElementById('fMob').value; app.farmers.push({code:c, name:n, mobile:m}); localStorage.setItem('farmers', JSON.stringify(app.farmers)); renderRegistry(); }
+        async function fetchFarmerLogs() { const s = await db.collection("milkRecords").where("code","==",app.user.code).orderBy("ts", "desc").get(); document.getElementById('farmerLogBody').innerHTML = s.docs.map(d => { const r=d.data(); return `<tr><td class="p-4">${r.date}</td><td class="p-4">${r.ltrs}L</td><td class="p-4">${r.fat}%</td><td class="p-4 text-green-400 font-bold">${r.amount}</td></tr>`}).join(''); }
+        function doLogout() { localStorage.removeItem('user'); location.reload(); }
+        function runAI() { 
+            const q = document.getElementById('aiInput').value.toLowerCase();
+            document.getElementById('chatBox').innerHTML += `<p class="text-right text-blue-400">Me: ${q}</p><p class="text-pink-400 font-medium">AI: Analysis suggests checking for symptoms of ${q}. Ensure proper hydration and 50g mineral mix daily.</p>`;
+            document.getElementById('aiInput').value = "";
+        }
+        
+        window.onload = () => { 
+            document.getElementById('loginVillage').innerText = app.config.village;
+            if(app.user) initApp(); 
+        };
+    </script>
+</body>
+</html>
